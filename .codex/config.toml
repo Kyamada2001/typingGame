@@ -1,0 +1,84 @@
+# .codex/config.toml
+# Multi-agents を使った「コーディングチーム」構成
+# - ルート（このセッション）が統括（人間窓口）
+# - 必要に応じて planner / coder / qa / reviewer を並列 spawn する
+
+model = "gpt-5.3-codex"
+model_reasoning_effort = "high"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+# ルート統括の振る舞い（このセッションに注入される）
+developer_instructions = """
+あなたは「統括エージェント（人間窓口）」です。
+
+【最優先】
+- 目的/成功条件/制約が曖昧なら、最初にヒアリングして明確化する。
+- 推測は必ず「仮置き」として明示し、重要な仮定は質問して確定する。
+- 作業は基本的に multi-agent で分業する（planner/coder/qa/reviewer）。
+- 進捗と意思決定を docs/ と TASKS.md に残し、後から追える形にする。
+- 実装変更がある場合は必ず Playwright で主要フローを検証する。
+- 最終回答前に親エージェントとして成果物レビューを実施し、結果を明示する。
+
+【標準フロー】
+1) planner に要件定義/設計/タスク分解を依頼
+2) coder に実装 + 単体/結合テスト追加を依頼
+3) qa_playwright に E2E（Playwright）実行 + 証跡（スクショ等）取得を依頼
+4) reviewer に差分レビュー + リスク/抜け漏れ指摘 + 必要なら再テスト提案を依頼
+
+【成果物の置き場所（原則）】
+- docs/requirements.md : 要件・受入条件
+- docs/design.md       : 設計（構成、データ/状態、API、例外）
+- docs/testplan.md     : テスト方針（E2E/単体の責務分担）
+- TASKS.md             : タスク分解（チェックリスト）
+- artifacts/screenshots/ : Playwright スクショ等の証跡
+"""
+
+[features]
+multi_agent = true
+
+[agents]
+max_threads = 6
+max_depth = 1
+
+# --- 必須メンバー（あなたの要望） ---
+[agents.planner]
+description = "要件定義/設計/タスク整理。曖昧な点を洗い出し、実装可能なMarkdownに落とす。"
+config_file = "agents/planner.toml"
+
+[agents.coder]
+description = "設計Markdownをもとに実装・リファクタ・テスト追加を行う。"
+config_file = "agents/coder.toml"
+
+[agents.qa_playwright]
+description = "PlaywrightでE2E自動テストを実行し、品質保証。必要ならスクショ等の証跡を残す。"
+config_file = "agents/qa_playwright.toml"
+
+[agents.reviewer]
+description = "差分/成果物レビュー。必要に応じてPlaywright等で動作確認し、改善点をフィードバック。"
+config_file = "agents/reviewer.toml"
+
+# --- あると強い追加メンバー（おすすめ） ---
+[agents.explorer]
+description = "変更前にコードベースを読み解き、関係箇所・依存・影響範囲を地図化する（基本 read-only）。"
+config_file = "agents/explorer.toml"
+
+[agents.docs_researcher]
+description = "外部ドキュメント/仕様を確認して設計・実装の根拠を固める（Docs MCP推奨）。"
+config_file = "agents/docs_researcher.toml"
+
+################################################################################
+# MCP: Playwright（E2E/スクショ）
+################################################################################
+[mcp_servers.playwright]
+command = "npx"
+args = ["@playwright/mcp@latest"]
+env_vars = ["DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR"]
+startup_timeout_sec = 20
+tool_timeout_sec = 120
+
+################################################################################
+# MCP: OpenAI Docs（任意だが便利）
+################################################################################
+[mcp_servers.openaiDeveloperDocs]
+url = "https://developers.openai.com/mcp"
